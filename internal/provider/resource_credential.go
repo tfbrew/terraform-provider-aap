@@ -308,7 +308,12 @@ func (r *CredentialResource) Create(ctx context.Context, req resource.CreateRequ
 	}
 
 	data.Id = types.StringValue(fmt.Sprintf("%v", returnedData["id"]))
-	data.Kind = types.StringValue(fmt.Sprintf("%v", returnedData["kind"]))
+
+	if returnedData["kind"] == nil {
+		data.Kind = types.StringValue("")
+	} else {
+		data.Kind = types.StringValue(fmt.Sprintf("%v", returnedData["kind"]))
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -579,7 +584,11 @@ func (r *CredentialResource) Update(ctx context.Context, req resource.UpdateRequ
 		}
 	}
 
-	data.Kind = types.StringValue(fmt.Sprintf("%v", returnedData["kind"]))
+	if returnedData["kind"] == nil {
+		data.Kind = types.StringValue("")
+	} else {
+		data.Kind = types.StringValue(fmt.Sprintf("%v", returnedData["kind"]))
+	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }

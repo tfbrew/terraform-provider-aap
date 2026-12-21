@@ -135,6 +135,46 @@ func TestAccCredentialResource_InputWO(t *testing.T) {
 
 }
 
+// Credentials of a custom credential type have a null kind in the API. Updating one
+// used to fail with "inconsistent result after apply" (.kind "" vs "<nil>").
+// See https://github.com/tfbrew/terraform-provider-awx/issues/130.
+func TestAccCredentialResource_customTypeNullKind(t *testing.T) {
+	suffix := acctest.RandString(5)
+	resourceName := fmt.Sprintf("%s_credential.test-custom-type", configprefix.Prefix)
+
+	t.Parallel()
+	resource.Test(t, resource.TestCase{
+		PreCheck: func() { testAccPreCheck(t) },
+		TerraformVersionChecks: []tfversion.TerraformVersionCheck{
+			tfversion.SkipBelow(tfversion.Version1_1_0),
+		},
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: testAccCredentialCustomType(suffix, "test-custom-type-"+suffix, "a"),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("kind"), knownvalue.StringExact("")),
+				},
+			},
+			{
+				// Update inputs only.
+				Config: testAccCredentialCustomType(suffix, "test-custom-type-"+suffix, "b"),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("kind"), knownvalue.StringExact("")),
+				},
+			},
+			{
+				// Update name.
+				Config: testAccCredentialCustomType(suffix, "test-custom-type-renamed-"+suffix, "b"),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("name"), knownvalue.StringExact("test-custom-type-renamed-"+suffix)),
+					statecheck.ExpectKnownValue(resourceName, tfjsonpath.New("kind"), knownvalue.StringExact("")),
+				},
+			},
+		},
+	})
+}
+
 // This tests that the input object contains only string or boolean types.
 // The provided "average_cpu" being a float64 should cause an error.
 func TestAccCredentialResource_inputObjTyping(t *testing.T) {
@@ -610,4 +650,22 @@ resource "%[1]s_credential" "test-input-wo" {
   organization    = %[1]s_organization.test-input-wo.id
   credential_type = data.%[1]s_credential_type.test-input-wo.id
 }`, configprefix.Prefix, acctest.RandString(5), resource.Name, resource.Description)
+}
+
+func testAccCredentialCustomType(suffix, name, identity string) string {
+	return fmt.Sprintf(`
+resource "%[1]s_organization" "test-custom-type" {
+  name = "test-custom-type-%[2]s"
+}
+resource "%[1]s_credential_type" "test-custom-type" {
+  name   = "test-custom-type-%[2]s"
+  kind   = "cloud"
+  inputs = jsonencode({ fields = [{ id = "identity", label = "Identity", type = "string" }] })
+}
+resource "%[1]s_credential" "test-custom-type" {
+  name            = "%[3]s"
+  organization    = %[1]s_organization.test-custom-type.id
+  credential_type = %[1]s_credential_type.test-custom-type.id
+  inputs          = { identity = "%[4]s" }
+}`, configprefix.Prefix, suffix, name, identity)
 }
